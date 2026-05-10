@@ -1,0 +1,125 @@
+# Reference ESPHome configuration for esphome-noritake-gu7000.
+#
+# Hardware: any ESP32 / ESP32-S3 / ESP32-P4 with a hardware UART wired to a
+# GU-7000-series VFD module's SIN / SBUSY / /RESET pins. See README for the
+# RS-232 vs CMOS polarity caveat.
+#
+# Provide your own credentials in a `secrets.yaml` alongside this file.
+
+substitutions:
+  name: vfd-monitor
+  friendly_name: VFD Monitor
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+
+logger:
+  level: INFO
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+external_components:
+  - source: github://hinoserm/esphome-noritake-gu7000
+    components: [noritake_gu7000]
+
+uart:
+  - id: vfd_uart
+    tx_pin:
+      number: GPIO20
+      inverted: true        # required on RS-232 (-7000) variants; remove for -7003 / CMOS
+    baud_rate: 38400         # 115200 also common — check your DIP switches
+
+# A bitmap-style font from Google Fonts — renders pixel-aligned on a 1-bit
+# panel, much cleaner than vector fonts like Roboto at small sizes.
+font:
+  - file: "gfonts://Silkscreen"
+    id: pixelfont
+    size: 8
+
+# Example data source — replace with whatever you actually want to display.
+sensor:
+  - platform: template
+    name: "Demo Live Value"
+    id: demo_value
+    update_interval: 5s
+    accuracy_decimals: 1
+    lambda: |-
+      const float t = millis() * 0.001f;
+      return 50.0f + 25.0f * sinf(t * 0.30f) + 5.0f * sinf(t * 1.70f);
+
+  # Optional: 5 Hz interpolated companion for graphing. When `demo_value` only
+  # publishes every several seconds, plotting it directly produces a stair-step
+  # / scatter-graph look. Plotting this exponentially-smoothed companion gives
+  # a continuous-looking trace while the headline number reflects the real
+  # reading.
+  - platform: template
+    id: demo_value_smoothed
+    internal: true
+    update_interval: 200ms
+    accuracy_decimals: 2
+    lambda: |-
+      static float current = 50.0f;
+      const float target = id(demo_value).state;
+      if (!isnan(target)) {
+        current += 0.08f * (target - current);
+      }
+      return current;
+
+graph:
+  - id: live_graph
+    duration: 2min
+    width: 128
+    height: 21
+    border: false
+    min_value: 15
+    max_value: 85
+    traces:
+      - sensor: demo_value_smoothed
+        line_thickness: 2     # 2 px fills single-pixel diagonal gaps that 1 px leaves visible
+        line_type: SOLID
+
+display:
+  - platform: noritake_gu7000
+    id: vfd
+    uart_id: vfd_uart
+    busy_pin:
+      number: GPIO21
+      mode: { input: true }
+    reset_pin: GPIO22
+    width: 128
+    height: 32
+    brightness: 8           # 1..8, 8 = 100 %
+    update_interval: 250ms
+    lambda: |-
+      // Top-left text — current reading
+      it.printf(0, 0, id(pixelfont), "Live: %.1f", id(demo_value).state);
+
+      // Top-right plug icon (8x8 px) — represents AC / shore power.
+      const int px = 100, py = 1;
+      it.filled_rectangle(px,     py,     2, 2);   // left prong
+      it.filled_rectangle(px + 6, py,     2, 2);   // right prong
+      it.filled_rectangle(px,     py + 2, 8, 4);   // body
+      it.filled_rectangle(px + 3, py + 6, 2, 2);   // cord
+
+      // Top-right battery icon (11x6 px) — represents DC / battery state.
+      const int bx = 112, by = 1;
+      it.rectangle(bx, by, 10, 6);                 // outline
+      it.filled_rectangle(bx + 10, by + 2, 1, 2);  // nub
+      it.filled_rectangle(bx + 1, by + 1, 6, 4);   // fill (~75 %)
+
+      // Bottom 21 px — live line graph
+      it.graph(0, 11, id(live_graph));

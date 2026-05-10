@@ -1,0 +1,21 @@
+__pycache__/
+*.pyc
+*.pyo
+
+.esphome/
+.pio/
+.pioenvs/
+.piolibdeps/
+.platformio/
+
+secrets.yaml
+*.bin
+*.elf
+*.hex
+
+# Personal test config — contains real API key / OTA password.
+esp32p4-1.yaml
+
+.vscode/
+.idea/
+.DS_Store
