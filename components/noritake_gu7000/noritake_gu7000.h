@@ -42,7 +42,7 @@ class NoritakeGU7000 : public display::DisplayBuffer, public uart::UARTDevice {
     this->width_ = width;
     this->height_ = height;
   }
-  void set_brightness(uint8_t level) { this->brightness_ = level; }
+  void set_brightness(uint8_t level);
 
   int get_width_internal() override { return this->width_; }
   int get_height_internal() override { return this->height_; }
@@ -65,6 +65,7 @@ class NoritakeGU7000 : public display::DisplayBuffer, public uart::UARTDevice {
   int width_{128};
   int height_{32};
   uint8_t brightness_{8};   // 1..8, 8 = 100 %
+  bool setup_done_{false};
 };
 
 }  // namespace noritake_gu7000

@@ -35,6 +35,18 @@ void NoritakeGU7000::setup() {
   const uint8_t bri = std::max<uint8_t>(1, std::min<uint8_t>(8, this->brightness_));
   const uint8_t INIT_BRIGHTNESS[] = {0x1F, 0x58, bri};          // US X n  brightness 1..8
   this->send_command_(INIT_BRIGHTNESS, sizeof(INIT_BRIGHTNESS));
+
+  this->setup_done_ = true;
+}
+
+void NoritakeGU7000::set_brightness(uint8_t level) {
+  if (level < 1) level = 1;
+  if (level > 8) level = 8;
+  this->brightness_ = level;
+  if (this->setup_done_) {
+    const uint8_t cmd[] = {0x1F, 0x58, level};
+    this->send_command_(cmd, sizeof(cmd));
+  }
 }
 
 void NoritakeGU7000::update() {
